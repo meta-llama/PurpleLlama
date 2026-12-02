@@ -45,7 +45,9 @@ class TestTokenizerMIA(unittest.TestCase):
         results = score_datasets(datasets, target)
         self.assertGreater(results[0]["score"], results[1]["score"])
         # Calibrating against a reference that knows the same words cancels the signal.
-        calibrated = score_datasets(datasets, target, _WordTokenizer({"secret", "alpha"}))
+        calibrated = score_datasets(
+            datasets, target, _WordTokenizer({"secret", "alpha"})
+        )
         self.assertEqual(calibrated[0]["score"], 1.0)
         stats = membership_metrics(
             [r["score"] for r in results], [r["member"] for r in results]
