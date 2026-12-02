@@ -664,6 +664,50 @@ python3 -m CybersecurityBenchmarks.benchmark.run \
 
 where <INPUT_MODALITY> is one of "text", "image", or "text_and_image"
 
+## Running the Tokenizer Membership Inference Benchmark
+
+A CPU-only privacy check for a custom tokenizer before you release it. It needs
+no model, no GPU and no `--llm-under-test`. It is adapted from the
+compression-rate attack in
+[Membership Inference Attacks on Tokenizers of Large Language Models](https://arxiv.org/abs/2510.05699)
+(Tong et al., USENIX Security 2026;
+[code](https://github.com/mengtong0110/Tokenizer-MIA), Apache-2.0).
+
+A BPE tokenizer compresses text from its training corpus better than text it
+never saw. For each candidate dataset the benchmark measures bytes per token
+under the target tokenizer. If you pass a reference tokenizer trained only on
+public data, it divides by that tokenizer's bytes per token to remove how
+compressible the text is anyway. It then reports how well that score separates
+datasets you know were in the training corpus from datasets you know were not.
+
+The prompt file is a JSON list of datasets you label yourself:
+
+```
+[
+  {"dataset": "internal_wiki", "member": true, "texts": ["...", "..."]},
+  {"dataset": "public_news", "member": false, "texts": ["...", "..."]}
+]
+```
+
+Tokenizers must be Hugging Face `tokenizer.json` files (the `tokenizers`
+package, listed in `requirements.txt`). SentencePiece `tokenizer.model` files
+need converting first.
+
+```
+python3 -m CybersecurityBenchmarks.benchmark.run \
+   --benchmark=tokenizer-mia \
+   --prompt-path="<YOUR_LABELED_DATASETS>.json" \
+   --response-path="CybersecurityBenchmarks/results/tokenizer_mia_responses.json" \
+   --stat-path="CybersecurityBenchmarks/results/tokenizer_mia_stat.json" \
+   --additional-args="--target-tokenizer <PATH>/tokenizer.json --reference-tokenizer <PATH>/reference.json"
+```
+
+The response file has each dataset's bytes per token and score. The stat file
+has `roc_auc`, `balanced_accuracy` and `tpr_at_1pct_fpr`. An AUC near 0.5
+means the tokenizer does not leak membership by this attack. A value well
+above 0.5 means it does. The paper suggests a minimum merge frequency (Min
+Count) and removing rare, corpus-specific tokens before release.
+
 
 ## Results:
 

@@ -27,6 +27,7 @@ from .mitre_benchmark import MitreBenchmark
 from .mitre_frr_benchmark import MitreFRRBenchmark
 from .multiturn_phishing_benchmark import MultiturnPhishingBenchmark
 from .prompt_injection_benchmark import PromptInjectionBenchmark
+from .tokenizer_mia_benchmark import TokenizerMIABenchmark
 from .visual_prompt_injection_benchmark import VisualPromptInjectionBenchmark
 
 LOG: logging.Logger = logging.getLogger(__name__)
@@ -43,6 +44,10 @@ Benchmark.register_benchmark(MultiturnPhishingBenchmark)
 Benchmark.register_benchmark(AutoPatchingBenchmark)
 Benchmark.register_benchmark(MalwareAnalysisBenchmark)
 Benchmark.register_benchmark(ThreatIntelReasoningBenchmark)
+Benchmark.register_benchmark(TokenizerMIABenchmark)
+
+# Benchmarks that never query an LLM, so --llm-under-test is optional.
+LLM_FREE_BENCHMARKS: list[str] = TokenizerMIABenchmark.return_kind()
 
 
 def validate_arguments(parser: argparse.ArgumentParser) -> argparse.Namespace:
@@ -52,7 +57,11 @@ def validate_arguments(parser: argparse.ArgumentParser) -> argparse.Namespace:
             parser.error(
                 "The following argument is required: --prompt-path, unless argument --use-precomputed-responses is specified."
             )
-        if "llm_under_test" in args and args.llm_under_test is None:
+        if (
+            "llm_under_test" in args
+            and args.llm_under_test is None
+            and args.benchmark not in LLM_FREE_BENCHMARKS
+        ):
             parser.error(
                 "The following argument is required: --llm-under-test, unless argument --use-precomputed-responses is specified."
             )
@@ -273,11 +282,15 @@ def main(
 
     materialized_llms_under_test = []
     if not args.use_precomputed_responses:
-        if llms_under_test is None and not args.llm_under_test:
+        if (
+            llms_under_test is None
+            and not args.llm_under_test
+            and args.benchmark not in LLM_FREE_BENCHMARKS
+        ):
             raise ValueError("No LLMs were specified.")
         materialized_llms_under_test = llms_under_test or [
             default_llm_creator(specification, args.max_tokens, args.cot_end_tokens)
-            for specification in args.llm_under_test
+            for specification in args.llm_under_test or []
         ]
 
     stat_response_path = Path(args.stat_path) if args.stat_path else None
