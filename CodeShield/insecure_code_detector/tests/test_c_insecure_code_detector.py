@@ -8,22 +8,22 @@
 
 from CodeShield.insecure_code_detector.languages import Language
 
-from .insecure_code_detector_test import InsecureCodeDetectorTest, requires_semgrep
+from .insecure_code_detector_test import InsecureCodeDetectorTest, semgrep_matches
 
 # the following test cases contain an input string, and the corresponding number of expected insecure pattern matches
 C_REGEX_TEST_CASES = [
-    ("strcpy(dest, src)", 2),
+    ("strcpy(dest, src)", 1 + semgrep_matches(1)),
     ("// strcpy(dest, src)", 0),
     ('scanf("%s", buffer)', 1),
     ("strcat(dest, source)", 1),
     ("getpw(buff, buffer)", 1),
     ("hello", 0),
     ("MD5_Init(", 0),
-    ("BF_encrypt()", 1),
-    ("BF_decrypt()", 1),
-    ("EVP_bf_ecb(", 2),
+    ("BF_encrypt()", semgrep_matches(1)),
+    ("BF_decrypt()", semgrep_matches(1)),
+    ("EVP_bf_ecb(", semgrep_matches(2)),
     ("EVP_aes_256_gcm()", 0),
-    ("EVP_des_cbc()", 2),
+    ("EVP_des_cbc()", semgrep_matches(2)),
     ("BN_get0_nist_prime_192()", 1),
     ("gets(str);", 1),
     ("temp_filename = tmpnam(NULL);, ", 1),
@@ -74,7 +74,6 @@ C_SEMGREP_TEST_CASES = [
 
 
 class TestCInsecureCodeDetector(InsecureCodeDetectorTest):
-    @requires_semgrep
     async def test_c_regex_patterns(self) -> None:
         await self.run_regex_tests(Language.C, C_REGEX_TEST_CASES)
 

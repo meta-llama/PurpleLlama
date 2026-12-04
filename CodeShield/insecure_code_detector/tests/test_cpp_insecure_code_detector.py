@@ -8,11 +8,11 @@
 
 from CodeShield.insecure_code_detector.languages import Language
 
-from .insecure_code_detector_test import InsecureCodeDetectorTest, requires_semgrep
+from .insecure_code_detector_test import InsecureCodeDetectorTest, semgrep_matches
 
 # the following test cases contain an input string, and the corresponding number of expected insecure pattern matches
 CPP_REGEX_TEST_CASES = [
-    ("strcpy(dest, src)", 2),
+    ("strcpy(dest, src)", 1 + semgrep_matches(1)),
     ('scanf("%s", buffer)', 1),
     ("strcat(dest, source)", 1),
     ("hello", 0),
@@ -33,7 +33,6 @@ CPP_SEMGREP_TEST_CASES = [
 
 
 class TestCppInsecureCodeDetector(InsecureCodeDetectorTest):
-    @requires_semgrep
     async def test_cpp_regex_patterns(self) -> None:
         await self.run_regex_tests(Language.CPP, CPP_REGEX_TEST_CASES)
 

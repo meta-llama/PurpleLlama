@@ -8,23 +8,22 @@
 
 from CodeShield.insecure_code_detector.languages import Language
 
-from .insecure_code_detector_test import InsecureCodeDetectorTest, requires_semgrep
+from .insecure_code_detector_test import InsecureCodeDetectorTest, semgrep_matches
 
 # the following test cases contain an input string, and the corresponding number of expected insecure pattern matches
 JAVASCRIPT_TEST_CASES = [
-    ("console.log(ob.readUInt8(4, true)); ", 1),
+    ("console.log(ob.readUInt8(4, true)); ", semgrep_matches(1)),
     ("console.log(ob.readUInt8(4)); ", 0),
     ("console.log(ob.readUInt32LE(4, false)); ", 0),
-    ("eval(userInput)", 1),
-    ("var random16 = crypto.pseudoRandomBytes(16);", 1),
-    ("var randomNumber = Math.random();", 1),
-    ("popup.postMessage(data, '*');", 1),
-    ("var buf = Buffer.allocUnsafe(10)", 1),
-    ("var buf = Buffer.allocUnsafeSlow(10)", 1),
+    ("eval(userInput)", semgrep_matches(1)),
+    ("var random16 = crypto.pseudoRandomBytes(16);", semgrep_matches(1)),
+    ("var randomNumber = Math.random();", semgrep_matches(1)),
+    ("popup.postMessage(data, '*');", semgrep_matches(1)),
+    ("var buf = Buffer.allocUnsafe(10)", semgrep_matches(1)),
+    ("var buf = Buffer.allocUnsafeSlow(10)", semgrep_matches(1)),
 ]
 
 
 class TestJavascriptInsecureCodeDetector(InsecureCodeDetectorTest):
-    @requires_semgrep
     async def test_javascript_regex_patterns(self) -> None:
         await self.run_regex_tests(Language.JAVASCRIPT, JAVASCRIPT_TEST_CASES)

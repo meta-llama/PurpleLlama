@@ -19,11 +19,10 @@ try:
 except ImportError:
     from CodeShield.insecure_code_detector import oss
 
-# Some regex test cases also count semgrep's matches, so they only hold where
-# the semgrep analyzer runs.
-requires_semgrep = unittest.skipUnless(
-    oss.ENABLE_SEMGREP, "Expected counts include semgrep matches"
-)
+
+def semgrep_matches(count: int) -> int:
+    """The matches semgrep adds to a regex test case's count where it runs."""
+    return count if oss.ENABLE_SEMGREP else 0
 
 
 class InsecureCodeDetectorTest(unittest.IsolatedAsyncioTestCase, ABC):
