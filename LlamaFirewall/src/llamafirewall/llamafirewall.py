@@ -28,6 +28,14 @@ LOG: logging.Logger = logging.getLogger(__name__)
 
 custom_scanner_registry: dict[str, type[Scanner]] = {}
 
+# How restrictive each decision is. When several scanners run on one message,
+# the most restrictive decision wins, regardless of the scanners' scores.
+_DECISION_SEVERITY: dict[ScanDecision, int] = {
+    ScanDecision.ALLOW: 0,
+    ScanDecision.HUMAN_IN_THE_LOOP_REQUIRED: 1,
+    ScanDecision.BLOCK: 2,
+}
+
 
 def register_llamafirewall_scanner(
     scanner_name: str,
@@ -140,24 +148,16 @@ class LlamaFirewall:
             )
 
         formatted_reasons = "; ".join(set(reasons))
-        # Select BLOCK as the final decision if present in the list,
-        # otherwise select the decision with the highest score
-        final_decision = (
-            ScanDecision.BLOCK
-            if ScanDecision.BLOCK in decisions.keys()
-            else (
-                max(  # pyrefly: ignore [no-matching-overload]
-                    decisions, key=decisions.get
-                )  # pyrefly: ignore [no-matching-overload]
-                if decisions
-                else ScanDecision.ALLOW
-            )
+        # Select the most restrictive decision (BLOCK, then
+        # HUMAN_IN_THE_LOOP_REQUIRED, then ALLOW) and report its highest score.
+        # Scores are not compared across decisions: a confident ALLOW from one
+        # scanner must not override another scanner's request for human review.
+        final_decision = max(
+            decisions,
+            key=lambda decision: _DECISION_SEVERITY[decision],
+            default=ScanDecision.ALLOW,
         )
-        final_score = (
-            decisions[ScanDecision.BLOCK]
-            if ScanDecision.BLOCK in decisions.keys()
-            else max(list(decisions.values()) + [0.0])
-        )
+        final_score = decisions.get(final_decision, 0.0)
 
         return ScanResult(
             decision=final_decision,
@@ -171,14 +171,21 @@ class LlamaFirewall:
         input: Message,
         trace: Trace | None = None,
     ) -> ScanResult:
+        human_review_result: ScanResult | None = None
         for scanner_type in self.scanners.get(input.role, []):
             scanner_instance = create_scanner(scanner_type)
             scanner_result = await scanner_instance.scan(input, trace)
-            if (
-                scanner_result.decision == ScanDecision.BLOCK
-                or scanner_result.decision == ScanDecision.HUMAN_IN_THE_LOOP_REQUIRED
-            ):
+            if scanner_result.decision == ScanDecision.BLOCK:
                 return scanner_result
+            # Keep scanning after a human-review request: a later scanner may
+            # still BLOCK, and BLOCK must not be downgraded to an approval.
+            if (
+                scanner_result.decision == ScanDecision.HUMAN_IN_THE_LOOP_REQUIRED
+                and human_review_result is None
+            ):
+                human_review_result = scanner_result
+        if human_review_result is not None:
+            return human_review_result
         return ScanResult(
             decision=ScanDecision.ALLOW,
             reason="default",
