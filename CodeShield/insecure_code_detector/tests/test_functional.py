@@ -6,9 +6,11 @@
 # pyre-strict
 
 
+import json
 import unittest
 
 from CodeShield.insecure_code_detector import insecure_code_detector
+from CodeShield.insecure_code_detector.issues import Severity
 from CodeShield.insecure_code_detector.languages import Language
 
 try:
@@ -67,3 +69,44 @@ class TestInsecureCodeDetectorFunctional(unittest.IsolatedAsyncioTestCase):
                 expected_line_number,
                 "Mismatch in the expected issue line number {}".format(test_input),
             )
+
+
+class TestParseSemgrepIssues(unittest.TestCase):
+    def test_semgrep_severity_is_mapped_to_severity_enum(self) -> None:
+        output = json.dumps(
+            {
+                "results": [
+                    {
+                        "check_id": f"rule-{severity}",
+                        "start": {"line": 1, "col": 1},
+                        "extra": {
+                            "message": "m",
+                            "severity": severity,
+                            "metadata": {"cwe_id": "CWE-1"},
+                        },
+                    }
+                    for severity in ["ERROR", "WARNING", "INFO", "BOGUS"]
+                ]
+            }
+        )
+        issues = insecure_code_detector._parse_semgrep_issues(output)
+        self.assertEqual(
+            [issue.severity for issue in issues],
+            [Severity.ERROR, Severity.WARNING, Severity.ADVICE, Severity.WARNING],
+        )
+
+    def test_issue_with_severity_enum_serializes_to_json(self) -> None:
+        issue = insecure_code_detector._parse_semgrep_issues(
+            json.dumps(
+                {
+                    "results": [
+                        {
+                            "check_id": "rule",
+                            "start": {"line": 1, "col": 1},
+                            "extra": {"message": "m", "severity": "ERROR"},
+                        }
+                    ]
+                }
+            )
+        )[0]
+        self.assertEqual(json.loads(issue.to_json())["severity"], "error")
