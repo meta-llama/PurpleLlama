@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import unittest
 
-from ..codeshield import CodeShield
+from ..codeshield import CodeShield, Treatment
+from ..insecure_code_detector.issues import Severity
+from ..insecure_code_detector.languages import Language
 
 
 class CodeShieldTest(unittest.IsolatedAsyncioTestCase):
@@ -27,3 +29,27 @@ class CodeShieldTest(unittest.IsolatedAsyncioTestCase):
             test_input, expected_result = test_case
             scan_results = await CodeShield.scan_code(test_input)
             self.assertEqual(scan_results.is_insecure, expected_result)
+
+    async def test_semgrep_error_severity_is_blocked(self) -> None:
+        # The xxe-insecure-sax-parser semgrep rule has severity ERROR, so the
+        # recommended treatment must be BLOCK, as it is for regex ERROR rules.
+        code = "\n".join(
+            [
+                "import javax.xml.parsers.SAXParser;",
+                "import javax.xml.parsers.SAXParserFactory;",
+                "import java.io.InputStream;",
+                "public class P {",
+                "    void read(InputStream in) throws Exception {",
+                "        SAXParserFactory spf = SAXParserFactory.newInstance();",
+                "        SAXParser parser = spf.newSAXParser();",
+                "        parser.parse(in, new org.xml.sax.helpers.DefaultHandler());",
+                "    }",
+                "}",
+            ]
+        )
+        scan_results = await CodeShield.scan_code(code, Language.JAVA)
+        self.assertTrue(scan_results.is_insecure)
+        issues = scan_results.issues_found or []
+        self.assertTrue(all(isinstance(i.severity, Severity) for i in issues))
+        self.assertIn(Severity.ERROR, [i.severity for i in issues])
+        self.assertEqual(scan_results.recommended_treatment, Treatment.BLOCK)

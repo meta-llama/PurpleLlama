@@ -55,7 +55,11 @@ class Issue:
     pattern_id: Optional[str] = None
 
     def to_json(self) -> str:
-        return json.dumps(self, default=lambda o: o.__dict__, sort_keys=True)
+        return json.dumps(
+            self,
+            default=lambda o: o.value if isinstance(o, enum.Enum) else o.__dict__,
+            sort_keys=True,
+        )
 
     def __str__(self) -> str:
         return f"""
