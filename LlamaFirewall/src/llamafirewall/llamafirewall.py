@@ -102,6 +102,7 @@ class LlamaFirewall:
     def from_usecase(cls, usecase: UseCase) -> Self:
         if usecase not in PREDEFINED_USE_CASES:
             raise Warning(f"Usecase: {usecase} is not predefined with any scanners.")
+            # pyrefly: ignore [unreachable]
             return cls()  # or some other default behavior
         return cls(scanners=PREDEFINED_USE_CASES[usecase])
 
