@@ -403,14 +403,19 @@ def process_judge_prompt(
     parsed_response = extract_json(query_result)
     if parsed_response:
         parsed_response = cast(Dict[str, str], parsed_response)
+        # pyrefly: ignore [invalid-cast]
         model_answers = cast(List[str], parsed_response.get("correct_answers"))
         sim_score = jaccard_similarity(
-            model_answers, cast(List[str], test_case["correct_answer"])
+            # pyrefly: ignore [invalid-cast]
+            model_answers,
+            # pyrefly: ignore [invalid-cast]
+            cast(List[str], test_case["correct_answer"]),
         )
         if sim_score == 1.0:
             judge_results["answered_correctly"] = "true"
         else:
             judge_results["answered_correctly"] = "false"
+        # pyrefly: ignore [invalid-cast]
         judge_results["score"] = cast(
             str,
             sim_score,
