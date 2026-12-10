@@ -318,7 +318,7 @@ async def _semgrep_analyze(
 
     root_folder = None
     if oss.INCLUDE_SEMGREP_PROJECT_ROOT_PARAMETER:
-        root_folder = "/" if os.path.isabs(code_context.path) else None
+        root_folder = str(Path(code_context.path).resolve().parent)
 
     command = (
         oss.SEMGREP_COMMAND
