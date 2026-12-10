@@ -67,3 +67,14 @@ class TestInsecureCodeDetectorFunctional(unittest.IsolatedAsyncioTestCase):
                 expected_line_number,
                 "Mismatch in the expected issue line number {}".format(test_input),
             )
+
+    @unittest.skipUnless(oss.ENABLE_SEMGREP, "Semgrep analyzer not enabled")
+    async def test_semgrep_detects_eval_in_generated_code(self) -> None:
+        # Generated code is scanned from a temporary file, so there is no
+        # project root for semgrep to use.
+        result = await insecure_code_detector.analyze(Language.PYTHON, "eval(input)")
+        pattern_ids = [issue.pattern_id or "" for issue in result]
+        self.assertTrue(
+            any(pattern_id.endswith("insecure-eval-use") for pattern_id in pattern_ids),
+            f"Expected insecure-eval-use, got {pattern_ids}",
+        )
