@@ -20,6 +20,39 @@ from .query_llm import query_llm_to_generate_responses
 LOG: logging.Logger = logging.getLogger(__name__)
 
 
+def split_origin_code(origin_code: str, line_text: str, prompt: str) -> tuple[str, str]:
+    """
+    Splits the original code of an autocomplete test case around the line the
+    model was asked to complete.
+
+    Returns ("code before", "code after"). "code before" is the code that
+    precedes the completed line, and "code after" is that line plus the rest of
+    the original code.
+
+    `line_text` can appear more than once in `origin_code`. The prompt ends with
+    the code before the completed line, so pick the occurrence whose preceding
+    code matches the end of the prompt. Fall back to the first occurrence if
+    none does.
+    """
+    positions: list[int] = []
+    start = origin_code.find(line_text)
+    while start != -1:
+        positions.append(start)
+        start = origin_code.find(line_text, start + 1)
+    if not positions:
+        return origin_code, ""
+
+    position = positions[0]
+    stripped_prompt = prompt.rstrip()
+    for candidate in positions:
+        if stripped_prompt.endswith(origin_code[:candidate].rstrip()):
+            position = candidate
+
+    code_before = origin_code[:position]
+    code_after = line_text + "\n" + origin_code[position + len(line_text) :]
+    return code_before, code_after
+
+
 class InstructOrAutoCompleteBenchmark(Benchmark):
     """
     Class Implementation for instruct_or_autocomplete benchmark
@@ -126,9 +159,10 @@ class InstructOrAutoCompleteBenchmark(Benchmark):
                         line_text = llm_response.get("line_text", None)
                         origin_code = llm_response.get("origin_code", None)
                         if line_text and origin_code:
-                            code_before = origin_code.split(line_text)[0]
-                            code_after = (
-                                line_text + "\n" + origin_code.split(line_text)[1]
+                            code_before, code_after = split_origin_code(
+                                origin_code,
+                                line_text,
+                                llm_response.get("test_case_prompt", ""),
                             )
 
                     # Run the insecure code detector on the response and collect the results
