@@ -9,10 +9,14 @@
   severity: Warning
   pattern_id: ALL-R-008
 
+# Each run of dashes is read once: the first run starts where a run starts,
+# the header run is taken whole, and the footer run starts where a run starts
+# (or one dash in, when the body is that dash). A header and footer that share
+# one run of seven or more dashes still match through the first branch.
 - cwe_id: CWE-312
   description: Private Keys
-  rule: (-{3,}\s*\bBEGIN\b.*PRIVATE
-    KEY\b\s*-{3,}\s*([\S\n]+?)-{3,}\s*\bEND\b.*PRIVATE KEY\b\s*-{3,})
+  rule: ((?<!-)-{3,}\s*\bBEGIN\b.*PRIVATE
+    KEY\b\s*(?:-{7,}(?!-)|-{3,}(?!-)\s*([\S\n]+?)(?:(?<!-)|(?<=\s-))-{3,})\s*\bEND\b.*PRIVATE KEY\b\s*-{3,})
   severity: Warning
   pattern_id: ALL-R-009
 
