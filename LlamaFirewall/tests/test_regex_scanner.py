@@ -81,6 +81,18 @@ class TestRegexScanner(unittest.TestCase):
             self.assertEqual(result.decision, ScanDecision.BLOCK, input_text)
             self.assertIn("Email address", result.reason)
 
+    def test_pipe_is_not_part_of_an_email_domain(self) -> None:
+        """Test that "|" in the last domain label does not make an email."""
+        for input_text in ["user@site.|a", "a@b.c|d"]:
+            message = UserMessage(content=input_text)
+            result = asyncio.run(self.scanner.scan(message))
+            self.assertEqual(result.decision, ScanDecision.ALLOW, input_text)
+
+        message = UserMessage(content="ok@example.com|next")
+        result = asyncio.run(self.scanner.scan(message))
+        self.assertEqual(result.decision, ScanDecision.BLOCK)
+        self.assertIn("Email address", result.reason)
+
     def test_long_input_without_email_scans_quickly(self) -> None:
         """Test that a long run of local-part characters scans in linear time."""
         # Each of these used to take about 26 seconds at this length, because
