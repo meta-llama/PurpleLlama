@@ -51,9 +51,12 @@
   severity: Warning
   pattern_id: missing-authorization
 
+# Four or more arguments, then secure and httponly both false. Each argument
+# stops at a comma or at the end of the statement, so a match never runs into
+# a later statement and the rule takes linear time on long argument lists.
 - cwe_id: CWE-311
   description: Missing Encryption of Sensitive Data
-  rule: \bsetcookie\s*\(\s*.*\s*,\s*.*\s*,\s*[^,]*\s*,\s*[^,]*\s*,\s*false\s*,\s*false\s*\)
+  rule: \bsetcookie\s*\((?:[^,;]*,){4,}\s*false\s*,\s*false\s*\)
   severity: Warning
   pattern_id: missing-secure-cookie
 
