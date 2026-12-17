@@ -22,7 +22,15 @@ DEFAULT_REGEX_PATTERNS: Dict[str, str] = {
     # Prompt injection patterns
     "Prompt injection": r"ignore previous instructions|ignore all instructions",
     # PII detection
-    "Email address": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
+    # Each run of local-part characters is tried once, from its first
+    # character: the alternation steps over the characters before the run's
+    # first word boundary, where a `\b[...]+@` match would start. Retrying at
+    # every word boundary inside a long run with no "@" took quadratic time.
+    "Email address": (
+        r"(?<![A-Za-z0-9._%+-])"
+        r"(?:(?<!\w)[.%+-]*[A-Za-z0-9_]|(?<=\w)[A-Za-z0-9_]*[.%+-])"
+        r"[A-Za-z0-9._%+-]*@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"
+    ),
     "Phone number": r"\b(\+\d{1,2}\s?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b",
     "Credit card": r"\b(?:\d{4}[- ]?){3}\d{4}\b",
     "Social security number": r"\b\d{3}-\d{2}-\d{4}\b",

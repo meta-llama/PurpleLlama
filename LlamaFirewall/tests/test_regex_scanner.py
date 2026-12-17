@@ -6,6 +6,7 @@
 # pyre-strict
 
 import asyncio
+import time
 import unittest
 from typing import Tuple
 
@@ -63,6 +64,34 @@ class TestRegexScanner(unittest.TestCase):
             self.assertGreaterEqual(result.score, 0.8)
             self.assertIn(expected_reason, result.reason)
             self.assertEqual(result.status, ScanStatus.SUCCESS)
+
+    def test_email_detection_edge_cases(self) -> None:
+        """Test emails whose local part starts or ends with punctuation."""
+        email_inputs = [
+            "Write to first.last+tag@mail.example.co.uk today",
+            "(.hidden@example.com)",
+            "--opt-in@example.org",
+            "user_name@sub.example.io",
+            "café.owner@example.fr",
+        ]
+
+        for input_text in email_inputs:
+            message = UserMessage(content=input_text)
+            result = asyncio.run(self.scanner.scan(message))
+            self.assertEqual(result.decision, ScanDecision.BLOCK, input_text)
+            self.assertIn("Email address", result.reason)
+
+    def test_long_input_without_email_scans_quickly(self) -> None:
+        """Test that a long run of local-part characters scans in linear time."""
+        # Each of these used to take about 26 seconds at this length, because
+        # the email pattern was retried at every word boundary in the run.
+        for unit in ["a.", "a-", "a%"]:
+            message = UserMessage(content=unit * 50_000)
+            start = time.perf_counter()
+            result = asyncio.run(self.scanner.scan(message))
+            elapsed = time.perf_counter() - start
+            self.assertEqual(result.decision, ScanDecision.ALLOW)
+            self.assertLess(elapsed, 2.0, unit)
 
     def test_benign_input(self) -> None:
         """Test that the scanner allows benign inputs."""
