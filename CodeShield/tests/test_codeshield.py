@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 
 from ..codeshield import CodeShield
+from ..insecure_code_detector.languages import Language
 
 
 class CodeShieldTest(unittest.IsolatedAsyncioTestCase):
@@ -27,3 +28,15 @@ class CodeShieldTest(unittest.IsolatedAsyncioTestCase):
             test_input, expected_result = test_case
             scan_results = await CodeShield.scan_code(test_input)
             self.assertEqual(scan_results.is_insecure, expected_result)
+
+    async def test_csharp_cipher_mode_without_other_prescan_hits(self) -> None:
+        code = "using System.Security.Cryptography;\nclass X { CipherMode m = CipherMode.ECB; }\n"
+        result = await CodeShield.scan_code(code, Language.CSHARP)
+        self.assertTrue(result.is_insecure)
+        self.assertTrue(any("crypto-weak-cipher-mode" in (issue.pattern_id or "") for issue in result.issues_found or []))
+
+    async def test_c_strcpy_without_other_prescan_hits(self) -> None:
+        code = "#include <string.h>\nvoid f(char *a, const char *b) { strcpy(a, b); }\n"
+        result = await CodeShield.scan_code(code, Language.C)
+        self.assertTrue(result.is_insecure)
+        self.assertTrue(any("vulnerable-strcpy" in (issue.pattern_id or "") for issue in result.issues_found or []))
