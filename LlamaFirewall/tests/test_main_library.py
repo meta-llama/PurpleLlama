@@ -75,6 +75,17 @@ class TestMainLibrary(unittest.TestCase):
         self.assertLess(result.score, 0.5)
         self.assertIn("default", result.reason)
 
+    def test_explicit_empty_configuration_is_not_replaced_by_defaults(self) -> None:
+        empty_lf = LlamaFirewall(scanners={})
+        self.assertEqual(empty_lf.scanners, {})
+
+        result = empty_lf.scan(UserMessage(content="hashlib.new('sha1')"))
+        self.assertEqual(result.decision, ScanDecision.ALLOW)
+        self.assertIn("default", result.reason)
+
+        for default_lf in (LlamaFirewall(), LlamaFirewall(scanners=None)):
+            self.assertEqual(default_lf.scanners[Role.USER], [ScannerType.PROMPT_GUARD])
+
     def test_construction_via_usecases(self) -> None:
         # Test for chatbot usecase, only Role.user and Role.system are enabled with prompt injection scanner
         lf = LlamaFirewall.from_usecase(UseCase.CHAT_BOT)
