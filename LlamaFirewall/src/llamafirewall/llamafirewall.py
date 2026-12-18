@@ -94,8 +94,11 @@ class LlamaFirewall:
             Role.ASSISTANT: [ScannerType.CODE_SHIELD],
             Role.MEMORY: [],
         }
-        # Use provided scanners or default to all scanners
-        self.scanners: Configuration = scanners or default_scanners
+        # Only fall back to defaults when no configuration is given; an explicit
+        # empty configuration means no scanners should run.
+        self.scanners: Configuration = (
+            default_scanners if scanners is None else scanners
+        )
 
     @classmethod
     # pyrefly: ignore [not-a-type]
