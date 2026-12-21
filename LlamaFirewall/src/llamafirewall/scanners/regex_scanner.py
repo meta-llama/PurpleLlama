@@ -22,7 +22,7 @@ DEFAULT_REGEX_PATTERNS: Dict[str, str] = {
     # Prompt injection patterns
     "Prompt injection": r"ignore previous instructions|ignore all instructions",
     # PII detection
-    "Email address": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
+    "Email address": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
     "Phone number": r"\b(\+\d{1,2}\s?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b",
     "Credit card": r"\b(?:\d{4}[- ]?){3}\d{4}\b",
     "Social security number": r"\b\d{3}-\d{2}-\d{4}\b",
