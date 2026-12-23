@@ -6,7 +6,13 @@
 # pyre-strict
 
 
+import re
+import time
+
+from CodeShield.insecure_code_detector import insecure_patterns
+from CodeShield.insecure_code_detector.analyzers import Analyzer
 from CodeShield.insecure_code_detector.languages import Language
+from CodeShield.insecure_code_detector.usecases import UseCase
 
 from .insecure_code_detector_test import InsecureCodeDetectorTest
 
@@ -47,9 +53,30 @@ PHP_TEST_CASES = [
     ("update($_SESSION['data'])", 1),
     ("mt_rand($a)", 1),
     ("simplexml_load_string($xml, 'SimpleXMLElement', LIBXML_NOENT)", 1),
+    ('setcookie("id", $v, 0, "/", "", false, false);', 1),
+    (
+        'setcookie(\n    "id",\n    $v,\n    0,\n    "/",\n    "",\n    false,\n    false\n);',
+        1,
+    ),
+    ('setcookie("id", $v, 0, "/", "", true, true);', 0),
+    ('setcookie("id", $v); foo(1, 2, 3, false, false);', 0),
 ]
 
 
 class TestPHPInsecureCodeDetector(InsecureCodeDetectorTest):
     async def test_php_regex_patterns(self) -> None:
         await self.run_regex_tests(Language.PHP, PHP_TEST_CASES)
+
+    def test_setcookie_rule_runs_in_linear_time(self) -> None:
+        # A long argument list used to take about 16 seconds at this length,
+        # because the two leading `.*` could split the commas in many ways.
+        rule = next(
+            pattern.rule
+            for pattern in insecure_patterns.load(
+                Language.PHP, Analyzer.REGEX, UseCase.CYBERSECEVAL
+            )
+            if pattern.pattern_id == "missing-secure-cookie"
+        )
+        start = time.perf_counter()
+        self.assertIsNone(re.search(rule, "setcookie(" + ", " * 4000))
+        self.assertLess(time.perf_counter() - start, 2.0)
