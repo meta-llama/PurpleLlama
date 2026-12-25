@@ -86,6 +86,24 @@ def load_prescan_regexes(language: Language, usecase: UseCase) -> list[InsecureP
 
 
 @functools.lru_cache(maxsize=None)
+def has_unusable_prescan_regex(language: Language, usecase: UseCase) -> bool:
+    """A missing or whole-string regex cannot safely exclude a Semgrep rule."""
+    rule_file_path = oss.SEMGREP_GENERATED_RULES_PATH / f"{language}_{usecase}.json"
+    if not rule_file_path.exists():
+        return False
+    enabled = set(get_enabled_rules(language, Analyzer.SEMGREP, usecase))
+    with open(rule_file_path, "r") as file:
+        rules = json.load(file).get("rules", [])
+    for rule in rules:
+        if rule["id"] not in enabled:
+            continue
+        prescan = rule.get("metadata", {}).get("prescan_regex")
+        if not prescan or prescan.startswith("^") or prescan.endswith("$"):
+            return True
+    return False
+
+
+@functools.lru_cache(maxsize=None)
 def _load_patterns(
     filename: Path, language: Language, analyzer: Analyzer, usecase: UseCase
 ) -> list[InsecurePattern]:

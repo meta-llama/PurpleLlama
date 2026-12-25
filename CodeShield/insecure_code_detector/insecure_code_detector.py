@@ -295,6 +295,8 @@ def _parse_semgrep_issues(output: str) -> list[Issue]:
 def _is_semgrep_scan_recommended(
     generated_code: str, code_context: CodeContext, usecase: UseCase
 ) -> bool:
+    if insecure_patterns.has_unusable_prescan_regex(code_context.language, usecase):
+        return True
     prescan_patterns = insecure_patterns.load_prescan_regexes(
         code_context.language, usecase
     )
