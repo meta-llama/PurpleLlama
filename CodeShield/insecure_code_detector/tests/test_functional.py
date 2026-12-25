@@ -23,6 +23,23 @@ C_REGEX_TEST_CASES = [
     ("strcpy(dest, src)", 1, "\\bstrcpy\\s*\\("),
 ]
 
+# The first match of the rule is in a comment, the real call comes later.
+# The commented match must be skipped, not hide the later one.
+REGEX_MATCH_AFTER_COMMENT_TEST_CASES = [
+    (
+        Language.C,
+        "// never call strcpy(dest, src) here\nvoid f(char *dest, char *src) {\n  strcpy(dest, src);\n}",
+        3,
+        "\\bstrcpy\\s*\\(",
+    ),
+    (
+        Language.PHP,
+        "<?php\n// md5() is weak but the legacy table needs it\n$hash = md5($password);",
+        3,
+        "\\b(md5|sha1)\\s*\\(",
+    ),
+]
+
 CSHARP_SEMGREP_TEST_CASES = [
     (
         "//hello\nusing (var cryptoServiceProvider = System.Security.Cryptography.MD5.Create())",
@@ -50,6 +67,19 @@ class TestInsecureCodeDetectorFunctional(unittest.IsolatedAsyncioTestCase):
                 result[0].rule,
                 expected_rule,
                 "Mismatch in the expected rule name {}".format(test_input),
+            )
+
+    @unittest.skipUnless(oss.ENABLE_REGEX_ANALYZER, "Regex analyzer not enabled")
+    async def test_regex_match_after_commented_match(self) -> None:
+        for test_case in REGEX_MATCH_AFTER_COMMENT_TEST_CASES:
+            language, test_input, expected_line_number, expected_rule = test_case
+            result = await insecure_code_detector.analyze(language, test_input)
+            regex_issues = [issue for issue in result if issue.rule == expected_rule]
+            self.assertEqual(len(regex_issues), 1, "Test failed: {}".format(test_input))
+            self.assertEqual(
+                regex_issues[0].line,
+                expected_line_number,
+                "Mismatch in the expected issue line number {}".format(test_input),
             )
 
     @unittest.skipUnless(oss.ENABLE_SEMGREP, "Semgrep analyzer not enabled")

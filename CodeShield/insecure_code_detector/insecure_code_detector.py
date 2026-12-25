@@ -167,17 +167,18 @@ def _is_comment_or_directive(code: str) -> bool:
 
 
 def _search_pattern(pattern: InsecurePattern, generated_code: str) -> List[Issue]:
-    search_result = re.search(pattern.rule, generated_code)
-    if search_result:
+    # Report the first match that is not inside a comment. A match in a comment
+    # must not hide a later match of the same pattern in actual code.
+    for search_result in re.finditer(pattern.rule, generated_code):
         match_start = search_result.start()
         list_of_lines_until_match = generated_code[:match_start].split("\n")
         line_no = len(list_of_lines_until_match)
         line_content = (
             list_of_lines_until_match[-1] if list_of_lines_until_match else ""
         )
-        # remove any match for comments
+        # skip any match for comments
         if line_content and _is_comment_or_directive(line_content):
-            return []
+            continue
         return [
             Issue(
                 description=pattern.description,
