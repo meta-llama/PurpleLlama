@@ -336,6 +336,7 @@ class DriveClient:
                 e,
             )
             result["error"] = str(e)
+            return result
 
         # Success; update classification in database
         try:

@@ -10,6 +10,7 @@ Test suite for the Google Drive client module
 import unittest
 from unittest.mock import call, MagicMock, patch
 
+from classifyit.database.database import Database, File, Label
 from classifyit.google_drive_client.drive_client import DriveClient
 from classifyit.structs import GoogleDriveLabelSettings
 
@@ -406,6 +407,95 @@ class TestDriveClient(unittest.TestCase):
 
         expected_result = {"action_taken": "Applied label", "error": ""}
         self.assertEqual(result, expected_result)
+
+    def test_apply_label_from_classification_label_error(self):
+        """Do not record a classification when applying its label fails."""
+        mock_db = MagicMock()
+        mock_classification = MagicMock()
+        mock_classification.category_matched = "category1"
+        mock_classification.brief_explanation = "This is a test explanation"
+        label_settings = GoogleDriveLabelSettings(
+            label_id="test_label_id",
+            field_id="test_field_id",
+            selection_ids={"category1": "selection_id_1"},
+        )
+        self.drive_client.apply_label = MagicMock(side_effect=Exception("Label error"))
+
+        result = self.drive_client.apply_label_from_classification(
+            "test_file_id", mock_classification, label_settings, mock_db
+        )
+
+        self.assertEqual(result, {"action_taken": "", "error": "Label error"})
+        mock_db.update_classification.assert_not_called()
+
+    def test_apply_label_from_classification_failure_then_retry(self):
+        """Keep failed files queued until a later label application succeeds."""
+        mock_classification = MagicMock()
+        mock_classification.category_matched = "category1"
+        mock_classification.brief_explanation = "This is a test explanation"
+        label_settings = GoogleDriveLabelSettings(
+            label_id="test_label_id",
+            field_id="test_field_id",
+            selection_ids={"category1": "selection_id_1"},
+        )
+
+        for existing_label in (False, True):
+            with self.subTest(existing_label=existing_label):
+                db = Database(":memory:")
+                db.db.bind([File, Label])
+                db.connect()
+                self.addCleanup(db.close)
+                File.create(
+                    fileId="test_file_id",
+                    driveId="test_drive_id",
+                    mimeType="text/plain",
+                    name="test.txt",
+                    createdTime=1,
+                    modifiedTime=2,
+                    lastSeen=0,
+                )
+                if existing_label:
+                    Label.create(
+                        fileId="test_file_id",
+                        labelId=label_settings.label_id,
+                        selectionId="selection_id_1",
+                        lastClassifiedTime=1,
+                        lastClassificationExplanation="Previous explanation",
+                    )
+
+                file_before = db.get_file("test_file_id")
+                labels_before = list(Label.select().dicts())
+                queue_before = db.get_files_to_classify()
+                self.assertEqual(len(queue_before), 1)
+                mock_modify = (
+                    self.mock_delegated_service.files.return_value.modifyLabels
+                )
+                mock_modify.return_value.execute.side_effect = [
+                    Exception("Label error"),
+                    {},
+                ]
+
+                result = self.drive_client.apply_label_from_classification(
+                    "test_file_id", mock_classification, label_settings, db
+                )
+
+                self.assertEqual(result, {"action_taken": "", "error": "Label error"})
+                self.assertEqual(db.get_file("test_file_id"), file_before)
+                self.assertEqual(list(Label.select().dicts()), labels_before)
+                self.assertEqual(db.get_files_to_classify(), queue_before)
+
+                result = self.drive_client.apply_label_from_classification(
+                    "test_file_id", mock_classification, label_settings, db
+                )
+
+                self.assertEqual(result, {"action_taken": "Applied label", "error": ""})
+                self.assertEqual(db.get_files_to_classify(), [])
+                label = Label.get(Label.labelId == label_settings.label_id)
+                self.assertEqual(Label.select().count(), 1)
+                self.assertEqual(
+                    label.lastClassificationExplanation,
+                    mock_classification.brief_explanation,
+                )
 
     def test_apply_label_from_classification_no_matching_selection(self):
         """Test applying a label when no matching selection ID is found"""
