@@ -258,6 +258,17 @@ def _filter_issues_in_generated_code(
     return result
 
 
+def _parse_semgrep_severity(severity: str) -> Severity:
+    normalized = severity.strip().lower()
+    if normalized == "info":
+        return Severity.ADVICE
+    try:
+        return Severity.from_string(normalized)
+    except ValueError:
+        LOG.warning(f"Unknown semgrep severity '{severity}', defaulting to WARNING")
+        return Severity.WARNING
+
+
 def _parse_semgrep_issues(output: str) -> list[Issue]:
     """
     Parse the output of the run into a list of issues
@@ -279,7 +290,9 @@ def _parse_semgrep_issues(output: str) -> list[Issue]:
                 Issue(
                     description=issue_details.get("message", ""),
                     cwe_id=issue_details.get("metadata", {}).get("cwe_id", ""),
-                    severity=issue_details.get("severity", ""),
+                    severity=_parse_semgrep_severity(
+                        str(issue_details.get("severity", ""))
+                    ),
                     line=issue.get("start", {}).get("line", None),
                     char=issue.get("start", {}).get("col", None),
                     rule=issue.get("rule", None),
