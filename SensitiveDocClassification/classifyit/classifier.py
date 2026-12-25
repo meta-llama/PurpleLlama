@@ -134,6 +134,8 @@ class ClassifyIt:  # pylint: disable=too-many-instance-attributes,too-many-posit
         self._db.connect()
 
         try:
+            self._scanned_files.clear()
+            self._processed_count = 0
             logger.info("Starting classification process")
 
             # Scan the drive and update the database with the file metadata

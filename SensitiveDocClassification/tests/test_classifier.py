@@ -8,14 +8,18 @@ Test suite for the main program logic
 """
 
 # pylint: disable=protected-access
+import csv
 import os
 import tempfile
 import unittest
+from datetime import datetime
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from classifyit.classifier import ClassifyIt
 from classifyit.database.database import Database
 from classifyit.google_drive_client.drive_client import DriveClient
+from classifyit.llm_client.llm_client import ClassificationOutput
 from classifyit.structs import (
     AgentSettings,
     ClassificationResult,
@@ -162,6 +166,60 @@ class TestClassifyIt(unittest.TestCase):  # pylint: disable=too-many-instance-at
             # Verify that files_to_classify queue has the correct files
             self.assertEqual(self.classifier._files_to_classify.qsize(), 1)
             self.assertEqual(self.classifier._files_to_classify.get(), mock_files[0])
+
+    def test_scan_drive_reports_only_current_scan(self):
+        """Report the files from each scan independently on a reused instance."""
+        first_file = {"fileId": "file1", "name": "first.txt", "mimeType": "text/plain"}
+        second_file = {
+            "fileId": "file2",
+            "name": "second.txt",
+            "mimeType": "text/plain",
+        }
+        self.mock_db.get_files_to_classify.side_effect = [
+            [first_file],
+            [second_file],
+            [],
+        ]
+        self.mock_drive_client.extract_file_content.return_value = "Example document"
+        self.mock_drive_client.apply_label_from_classification.return_value = {
+            "action_taken": "Applied label",
+            "error": "",
+        }
+
+        scan_times = [datetime(2026, 1, 1, 0, 0, second) for second in range(3)]
+        with (
+            tempfile.TemporaryDirectory() as output_dir,
+            patch.object(self.classifier, "_output_dir", output_dir),
+            patch("classifyit.classifier.datetime") as clock,
+            patch("classifyit.classifier.classify_content") as classify_content,
+        ):
+            clock.now.side_effect = scan_times
+            classify_content.return_value = ClassificationOutput(
+                category_matched="category1", brief_explanation="Example category"
+            )
+
+            for scan_time, expected_ids in zip(scan_times, (["file1"], ["file2"], [])):
+                with self.subTest(scan_time=scan_time):
+                    with self.assertLogs("classifyit.classifier") as logs:
+                        self.classifier.scan_drive(drive_type="my_drive")
+
+                    report_path = (
+                        Path(output_dir) / f"results_{scan_time:%Y%m%d_%H%M%S}.csv"
+                    )
+                    if expected_ids:
+                        with report_path.open(newline="", encoding="utf-8") as report:
+                            self.assertEqual(
+                                [row["File ID"] for row in csv.DictReader(report)],
+                                expected_ids,
+                            )
+                    else:
+                        self.assertFalse(report_path.exists())
+                    self.assertIn(
+                        f"Processed {len(expected_ids)} new or modified files.",
+                        logs.output[-1],
+                    )
+
+            self.assertEqual(classify_content.call_count, 2)
 
     @patch("classifyit.classifier.time.sleep")
     def test_classify_file_success(self, mock_sleep):  # pylint: disable=unused-argument
