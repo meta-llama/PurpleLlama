@@ -291,6 +291,7 @@ class Database:
 
             if label:
                 Label.update(
+                    selectionId=selection_id,
                     lastClassifiedTime=current_time,
                     lastClassificationExplanation=brief_explanation,
                 ).where(

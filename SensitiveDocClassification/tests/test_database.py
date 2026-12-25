@@ -302,6 +302,7 @@ class TestDatabase(unittest.TestCase):
         # Verify the label was updated
         label = Label.get_or_none(Label.fileId == "file1", Label.labelId == "label1")
         self.assertIsNotNone(label)
+        self.assertEqual(label.selectionId, "selection2")
         self.assertEqual(label.lastClassificationExplanation, "Updated explanation")
 
     def test_get_files_to_classify(self):
