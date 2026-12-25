@@ -103,5 +103,15 @@ class TestRegexScanner(unittest.TestCase):
         self.assertEqual(result.decision, ScanDecision.ALLOW)
 
 
+
+    def test_email_regex_does_not_match_pipe_in_tld(self) -> None:
+        from llamafirewall.scanners.regex_scanner import DEFAULT_REGEX_PATTERNS
+        import re
+
+        pattern = re.compile(DEFAULT_REGEX_PATTERNS["Email address"], re.IGNORECASE | re.DOTALL)
+        self.assertIsNotNone(pattern.search("user@example.com"))
+        self.assertIsNone(pattern.search("user@example.||"))
+        self.assertIsNone(pattern.search("user@example.c|m"))
+
 if __name__ == "__main__":
     unittest.main()
