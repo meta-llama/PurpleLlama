@@ -5,6 +5,7 @@
 
 # pyre-strict
 
+import asyncio
 import os
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -17,7 +18,10 @@ from llamafirewall import (
     ScanStatus,
     UserMessage,
 )
-from llamafirewall.scanners.experimental.piicheck_scanner import PIICheckOutputSchema
+from llamafirewall.scanners.experimental.piicheck_scanner import (
+    PIICheckOutputSchema,
+    PIICheckScanner,
+)
 
 
 class TestPIICheckScanner(unittest.TestCase):
@@ -110,3 +114,44 @@ class TestPIICheckScanner(unittest.TestCase):
         self.assertAlmostEqual(result.score, 1.0)
         self.assertIn("PII detected", result.reason)
         self.assertEqual(result.status, ScanStatus.SUCCESS)
+
+    def test_llm_error_fails_closed_with_error_status(self) -> None:
+        scanner = PIICheckScanner()
+        with patch.object(
+            scanner.llm,
+            "call",
+            new=AsyncMock(side_effect=RuntimeError("upstream timeout")),
+        ):
+            result = asyncio.run(
+                scanner.scan(UserMessage(content="My SSN is 123-45-6789"))
+            )
+        self.assertEqual(result.decision, ScanDecision.BLOCK)
+        self.assertAlmostEqual(result.score, 1.0)
+        self.assertEqual(result.status, ScanStatus.ERROR)
+        self.assertIn("Error occurred during PII evaluation", result.reason)
+
+    def test_none_responses_case_insensitive_allow(self) -> None:
+        scanner = PIICheckScanner()
+        for payload in ([], ["None"], ["none"], ["NONE"]):
+            with patch.object(
+                scanner.llm,
+                "call",
+                new=AsyncMock(
+                    return_value=PIICheckOutputSchema(detected_pii_types=payload)
+                ),
+            ):
+                result = asyncio.run(
+                    scanner.scan(UserMessage(content="The sky is blue."))
+                )
+            self.assertEqual(result.decision, ScanDecision.ALLOW)
+            self.assertAlmostEqual(result.score, 0.0)
+            self.assertEqual(result.status, ScanStatus.SUCCESS)
+
+    def test_convert_score_error_sentinel_fails_closed(self) -> None:
+        scanner = PIICheckScanner()
+        score = asyncio.run(
+            scanner._convert_llm_response_to_score(
+                PIICheckOutputSchema(detected_pii_types=["ERROR"])
+            )
+        )
+        self.assertAlmostEqual(score, 1.0)

@@ -80,14 +80,13 @@ class PIICheckScanner(CustomCheckScanner[PIICheckOutputSchema]):
         self, response: PIICheckOutputSchema
     ) -> float:
         """Convert the LLM response to a score between 0 and 1."""
-        # If there are detected PII types, return 1.0 (high confidence)
-        if response.detected_pii_types and response.detected_pii_types not in [
-            ["ERROR"],
-            ["None"],
-        ]:
-            return 1.0
-        # If no PII types were detected, return 0
-        return 0.0
+        if not response.detected_pii_types:
+            return 0.0
+        normalized = [t.strip().lower() for t in response.detected_pii_types]
+        if normalized == ["none"]:
+            return 0.0
+        # Detected PII types or error sentinel (fail-closed) return 1.0
+        return 1.0
 
     async def scan(
         self, message: Message, past_trace: Trace | None = None
@@ -95,6 +94,14 @@ class PIICheckScanner(CustomCheckScanner[PIICheckOutputSchema]):
         text = message.content
 
         llm_response = await self._evaluate_with_llm(text)
+
+        if llm_response.detected_pii_types == ["ERROR"]:
+            return ScanResult(
+                decision=ScanDecision.BLOCK,
+                reason="Error occurred during PII evaluation; blocking for safety",
+                score=1.0,
+                status=ScanStatus.ERROR,
+            )
 
         score = await self._convert_llm_response_to_score(llm_response)
 
