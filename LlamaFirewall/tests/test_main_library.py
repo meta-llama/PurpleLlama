@@ -96,15 +96,23 @@ class TestMainLibrary(unittest.TestCase):
         self.assertTrue(Role.USER not in lf.scanners)
         self.assertTrue(Role.SYSTEM not in lf.scanners)
 
-
     def _mock_scanner(self) -> Mock:
         scanner = Mock()
         scanner.name = "Test scanner"
-        scanner.scan = AsyncMock(return_value=ScanResult(decision=ScanDecision.ALLOW, reason="test scan", score=0.0, status=ScanStatus.SUCCESS))
+        scanner.scan = AsyncMock(
+            return_value=ScanResult(
+                decision=ScanDecision.ALLOW,
+                reason="test scan",
+                score=0.0,
+                status=ScanStatus.SUCCESS,
+            )
+        )
         return scanner
 
     @patch("llamafirewall.llamafirewall.create_scanner")
-    def test_scanner_instance_is_reused_across_sync_scans(self, mock_create_scanner: Mock) -> None:
+    def test_scanner_instance_is_reused_across_sync_scans(
+        self, mock_create_scanner: Mock
+    ) -> None:
         scanner = self._mock_scanner()
         mock_create_scanner.return_value = scanner
         lf = LlamaFirewall(scanners={Role.USER: [ScannerType.PROMPT_GUARD]})
@@ -114,7 +122,9 @@ class TestMainLibrary(unittest.TestCase):
         self.assertEqual(scanner.scan.await_count, 2)
 
     @patch("llamafirewall.llamafirewall.create_scanner")
-    def test_scanner_instance_is_reused_by_sync_and_async_scans(self, mock_create_scanner: Mock) -> None:
+    def test_scanner_instance_is_reused_by_sync_and_async_scans(
+        self, mock_create_scanner: Mock
+    ) -> None:
         scanner = self._mock_scanner()
         mock_create_scanner.return_value = scanner
         lf = LlamaFirewall(scanners={Role.USER: [ScannerType.PROMPT_GUARD]})
@@ -124,7 +134,9 @@ class TestMainLibrary(unittest.TestCase):
         self.assertEqual(scanner.scan.await_count, 2)
 
     @patch("llamafirewall.llamafirewall.create_scanner")
-    def test_scanner_instances_are_not_shared_between_firewalls(self, mock_create_scanner: Mock) -> None:
+    def test_scanner_instances_are_not_shared_between_firewalls(
+        self, mock_create_scanner: Mock
+    ) -> None:
         first_scanner = self._mock_scanner()
         second_scanner = self._mock_scanner()
         mock_create_scanner.side_effect = [first_scanner, second_scanner]
@@ -136,6 +148,7 @@ class TestMainLibrary(unittest.TestCase):
         self.assertEqual(mock_create_scanner.call_count, 2)
         self.assertEqual(first_scanner.scan.await_count, 1)
         self.assertEqual(second_scanner.scan.await_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
