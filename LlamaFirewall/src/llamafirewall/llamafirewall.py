@@ -183,7 +183,7 @@ class LlamaFirewall:
         trace: Trace | None = None,
     ) -> ScanResult:
         for scanner_type in self.scanners.get(input.role, []):
-            scanner_instance = create_scanner(scanner_type)
+            scanner_instance = self._get_scanner(scanner_type)
             scanner_result = await scanner_instance.scan(input, trace)
             if (
                 scanner_result.decision == ScanDecision.BLOCK
