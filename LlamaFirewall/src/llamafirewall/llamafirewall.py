@@ -7,6 +7,7 @@
 
 import asyncio
 import logging
+from threading import RLock
 from typing import Callable, Type
 
 from llamafirewall.config import Configuration, PREDEFINED_USE_CASES, UseCase
@@ -96,6 +97,15 @@ class LlamaFirewall:
         }
         # Use provided scanners or default to all scanners
         self.scanners: Configuration = scanners or default_scanners
+        self._scanner_instances: dict[ScannerType | str, Scanner] = {}
+        self._scanner_lock = RLock()
+
+    def _get_scanner(self, scanner_type: ScannerType | str) -> Scanner:
+        """Return the scanner instance cached for this firewall instance."""
+        with self._scanner_lock:
+            if scanner_type not in self._scanner_instances:
+                self._scanner_instances[scanner_type] = create_scanner(scanner_type)
+            return self._scanner_instances[scanner_type]
 
     @classmethod
     # pyrefly: ignore [not-a-type]
@@ -116,7 +126,7 @@ class LlamaFirewall:
         decisions = {}
         last_reason = ""
         for scanner_type in scanners:
-            scanner_instance = create_scanner(scanner_type)
+            scanner_instance = self._get_scanner(scanner_type)
             LOG.debug(
                 f"[LlamaFirewall] Scanning with {scanner_instance.name}, for the input {str(input.content)[:20]}"
             )
