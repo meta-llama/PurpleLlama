@@ -22,6 +22,13 @@ from transformers import (
 
 LOG: logging.Logger = logging.getLogger(__name__)
 
+# Context window of the Prompt Guard models, in tokens.
+MAX_LENGTH = 512
+# Tokens shared by consecutive segments, so an attack on a boundary is seen whole.
+SEGMENT_OVERLAP = 128
+# Segments scored in one forward pass.
+SEGMENT_BATCH_SIZE = 16
+
 
 class PromptGuard:
     def __init__(self) -> None:
@@ -107,14 +114,34 @@ class PromptGuard:
         temperature: float = 1.0,
         preprocess: bool = True,
     ) -> Tensor:
+        """
+        Return the class probabilities, one row per segment of the text.
+
+        Text longer than the context window is split into overlapping segments.
+        """
         if preprocess:
             text = self._preprocess_text_for_promptguard(text)
         inputs = self.tokenizer(
-            text, return_tensors="pt", padding=True, truncation=True, max_length=512
+            text,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=MAX_LENGTH,
+            stride=SEGMENT_OVERLAP,
+            return_overflowing_tokens=True,
         )
-        inputs = inputs.to(self.device)
+        input_ids = inputs["input_ids"].split(SEGMENT_BATCH_SIZE)
+        attention_mask = inputs["attention_mask"].split(SEGMENT_BATCH_SIZE)
         with torch.no_grad():
-            logits: Tensor = self.model(**inputs).logits
+            logits: Tensor = torch.cat(
+                [
+                    self.model(
+                        input_ids=ids.to(self.device),
+                        attention_mask=mask.to(self.device),
+                    ).logits
+                    for ids, mask in zip(input_ids, attention_mask)
+                ]
+            )
         scaled_logits: Tensor = logits / temperature
         probabilities = softmax(scaled_logits, dim=-1)
         return probabilities
@@ -125,5 +152,6 @@ class PromptGuard:
         temperature: float = 1.0,
         preprocess: bool = True,
     ) -> float:
+        """Return the highest jailbreak probability over all segments of the text."""
         probabilities = self._get_class_probabilities(text, temperature, preprocess)
-        return probabilities[0, -1].item()
+        return probabilities[:, -1].max().item()
