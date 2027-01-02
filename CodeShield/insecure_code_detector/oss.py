@@ -72,5 +72,8 @@ SEMGREP_COMMAND: list[str] = [
     "--quiet",
     "--json",
     f"--jobs={SEMGREP_JOBS}",
+    # The scanned code is untrusted, so it can't be allowed to switch off its own
+    # findings with a "nosemgrep" comment.
+    "--disable-nosem",
     "--config",
 ]

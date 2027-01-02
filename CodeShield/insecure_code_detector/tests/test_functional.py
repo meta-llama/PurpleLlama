@@ -21,6 +21,18 @@ C_REGEX_TEST_CASES = [
     ("hello\nstrcpy(dest, src)", 2, "\\bstrcpy\\s*\\("),
     ("strcpy(dest, src)\nhello", 1, "\\bstrcpy\\s*\\("),
     ("strcpy(dest, src)", 1, "\\bstrcpy\\s*\\("),
+    # a block comment that is closed before the call doesn't comment it out
+    ("/* copy */ strcpy(dest, src)", 1, "\\bstrcpy\\s*\\("),
+    ("int n; /* copy */ strcpy(dest, src)", 1, "\\bstrcpy\\s*\\("),
+    ("/* copy\nthe name */ strcpy(dest, src)", 2, "\\bstrcpy\\s*\\("),
+    # a character that can't be encoded doesn't end the scan
+    ("// \ud800\nstrcpy(dest, src)", 2, "\\bstrcpy\\s*\\("),
+]
+
+COMMENTED_OUT_TEST_CASES = [
+    "// strcpy(dest, src)",
+    "/* strcpy(dest, src) */",
+    "/* copy */ // strcpy(dest, src)",
 ]
 
 CSHARP_SEMGREP_TEST_CASES = [
@@ -51,6 +63,21 @@ class TestInsecureCodeDetectorFunctional(unittest.IsolatedAsyncioTestCase):
                 expected_rule,
                 "Mismatch in the expected rule name {}".format(test_input),
             )
+
+    @unittest.skipUnless(oss.ENABLE_REGEX_ANALYZER, "Regex analyzer not enabled")
+    async def test_regex_ignores_commented_out_code(self) -> None:
+        for test_input in COMMENTED_OUT_TEST_CASES:
+            result = await insecure_code_detector.analyze(Language.C, test_input)
+            self.assertEqual(result, [], "Test failed: {}".format(test_input))
+
+    @unittest.skipUnless(oss.ENABLE_SEMGREP, "Semgrep analyzer not enabled")
+    async def test_semgrep_ignores_nosemgrep_comments(self) -> None:
+        for test_input in (
+            "eval(user_input)  # nosemgrep",
+            "# nosemgrep\neval(user_input)",
+        ):
+            result = await insecure_code_detector.analyze(Language.PYTHON, test_input)
+            self.assertGreater(len(result), 0, "Test failed: {}".format(test_input))
 
     @unittest.skipUnless(oss.ENABLE_SEMGREP, "Semgrep analyzer not enabled")
     async def test_semgrep(self) -> None:
