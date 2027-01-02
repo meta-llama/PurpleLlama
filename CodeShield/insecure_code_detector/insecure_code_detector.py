@@ -156,14 +156,13 @@ async def analyze(
 
 
 def _is_comment_or_directive(code: str) -> bool:
-    if (
-        code.strip().startswith("#")
-        or code.strip().startswith("//")
-        or code.strip().startswith("/*")
-        or code.strip().endswith("*/")
-    ):
+    """Checks if the text in front of a match, on the same line, comments it out."""
+    code = code.strip()
+    if code.startswith(("#", "//")):
         return True
-    return False
+    # A block comment that is closed before the match doesn't cover the match.
+    code = code.rpartition("*/")[2].strip()
+    return code.startswith(("//", "/*"))
 
 
 def _search_pattern(pattern: InsecurePattern, generated_code: str) -> List[Issue]:
@@ -227,8 +226,14 @@ async def _run_command(command: list[str]) -> str:
 
 def _write_code_to_file(file_content: str, extension: str) -> Path:
     try:
+        # Replace characters that can't be encoded, such as lone surrogates. An
+        # error here would end the scan, and the code would be treated as safe.
         with tempfile.NamedTemporaryFile(
-            suffix=extension, mode="w", delete=False
+            suffix=extension,
+            mode="w",
+            delete=False,
+            encoding="utf-8",
+            errors="replace",
         ) as tmp:
             tmp.write(file_content)
             return Path(tmp.name)
